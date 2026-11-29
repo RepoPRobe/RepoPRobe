@@ -16,6 +16,7 @@ import { pullRequestQueue } from '../queues/pull-request.queue.js';
 import { conflictDetectionQueue } from '../queues/conflict-detection.queue.js';
 import { logActivity } from '../utils/common/activityLog.js';
 import { ActivityLog } from '../db/schema/ActivityLogs.js';
+import { supportRouter } from './support.routes.js';
 
 const ACTIVITY_LOG_LIMIT = 100;
 const frontendUrlValue = process.env.FRONTEND_URL?.trim();
@@ -38,7 +39,7 @@ try {
 const apiRouter = express.Router();
 
 apiRouter.use(cors({ origin: frontendOrigin, credentials: true }));
-apiRouter.use(express.json());
+apiRouter.use(express.json({ limit: '30mb' }));
 
 apiRouter.get('/health', (_req, res) => {
     res.status(200).json({ status: 'ok' });
@@ -1808,5 +1809,7 @@ apiRouter.get('/untracked-open-pull-requests', async (req, res) => {
         });
     }
 });
+
+apiRouter.use(supportRouter);
 
 export { apiRouter };
