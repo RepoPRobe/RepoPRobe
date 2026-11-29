@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import cloudinary from "../utils/support/cloudinary.js";
 import { SupportSubmission } from "../db/schema/SupportSubmission.js";
@@ -7,10 +7,9 @@ import { isDisposableEmail } from "../utils/support/disposableEmail.js";
 export const supportRouter = Router();
 
 const SUPPORT_TYPES = ["bug", "feature", "feedback"] as const;
-const SUPPORT_STATUSES = ["open", "in_progress", "resolved", "closed"] as const;
 
-const MAX_ATTACHMENTS = Number(process.env.MAX_ATTACHMENTS) ?? 4;
-const MAX_FILE_SIZE = Number(process.env.MAX_FILE_SIZE) ?? 4 * 1024 * 1024;
+const MAX_ATTACHMENTS = Number(process.env.MAX_ATTACHMENTS ?? 4);
+const MAX_FILE_SIZE = Number(process.env.MAX_FILE_SIZE ?? 4 * 1024 * 1024);
 const ACCEPTED_IMAGE_TYPES = process.env.ACCEPTED_IMAGE_TYPES?.split(',').map(type => type.trim()) ?? ['image/png', 'image/jpeg'];
 const CLOUDINARY_FOLDER = process.env.CLOUDINARY_FOLDER ?? 'RepoPRobe';
 
@@ -33,7 +32,28 @@ const upload = multer({
     },
 });
 
-supportRouter.post('/support/submissions', upload.array('attachments', MAX_ATTACHMENTS), async (req, res) => {
+const parseAttachments = upload.array('attachments', MAX_ATTACHMENTS);
+const handleAttachmentUpload: RequestHandler = (req, res, next) => {
+    parseAttachments(req, res, (error) => {
+        if (!error) {
+            return next();
+        }
+
+        if (
+            error instanceof multer.MulterError ||
+            (error instanceof Error && error.message === "Only image files are allowed")
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: error.message,
+            });
+        }
+
+        return next(error);
+    });
+};
+
+supportRouter.post('/support/submissions', handleAttachmentUpload, async (req, res) => {
     try {
         if (!req.user) {
             return res.status(401).json({
