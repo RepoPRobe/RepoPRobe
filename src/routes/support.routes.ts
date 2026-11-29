@@ -10,8 +10,14 @@ const SUPPORT_TYPES = ["bug", "feature", "feedback"] as const;
 
 const MAX_ATTACHMENTS = Number(process.env.MAX_ATTACHMENTS ?? 4);
 const MAX_FILE_SIZE = Number(process.env.MAX_FILE_SIZE ?? 4 * 1024 * 1024);
+const MAX_TEXT_FIELDS = 4;
+const MAX_FIELD_SIZE = 16 * 1024;
 const ACCEPTED_IMAGE_TYPES = process.env.ACCEPTED_IMAGE_TYPES?.split(',').map(type => type.trim()) ?? ['image/png', 'image/jpeg'];
 const CLOUDINARY_FOLDER = process.env.CLOUDINARY_FOLDER ?? 'RepoPRobe';
+
+if (!Number.isSafeInteger(MAX_ATTACHMENTS) || MAX_ATTACHMENTS < 0) {
+    throw new Error("MAX_ATTACHMENTS must be a non-negative integer.");
+}
 
 if (!ACCEPTED_IMAGE_TYPES || ACCEPTED_IMAGE_TYPES.length === 0) {
     throw new Error("ACCEPTED_IMAGE_TYPES is not defined in environment variables.");
@@ -22,6 +28,9 @@ const upload = multer({
     storage,
     limits: {
         fileSize: MAX_FILE_SIZE,
+        fields: MAX_TEXT_FIELDS,
+        parts: MAX_TEXT_FIELDS + MAX_ATTACHMENTS,
+        fieldSize: MAX_FIELD_SIZE,
     },
     fileFilter: (req, file, cb) => {
         if (ACCEPTED_IMAGE_TYPES.includes(file.mimetype)) {
