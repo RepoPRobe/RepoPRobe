@@ -94,4 +94,4 @@ It processes pull request changes and identifies potentially overlapping modific
 
 ## License
 
-This project is licensed under the [MIT License](../../LICENSE).
+This project is licensed under the [MIT License](./LICENSE).
