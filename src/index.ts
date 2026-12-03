@@ -15,8 +15,12 @@ import { addCommentReaction, SupportedCommentCommands } from './utils/common/com
 import { serverAdapter } from './bull-board.js';
 import { apiRouter } from './routes/api.routes.js';
 import basicAuth from 'express-basic-auth';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { MarketplaceEvent } from './db/schema/MarketplaceEvent.js';
+import { encryptToken } from './utils/auth/tokenEncryption.js';
 
 const githubWebhookSecret = process.env.GITHUB_WEBHOOK_SECRET;
+const marketplaceWebhookSecret = process.env.GITHUB_MARKETPLACE_WEBHOOK_SECRET;
 const PORT = process.env.PORT;
 const bullBoardUsername = process.env.BULL_BOARD_USERNAME;
 const bullBoardPassword = process.env.BULL_BOARD_PASSWORD;
@@ -27,6 +31,9 @@ if (!PORT) {
 }
 if (!githubWebhookSecret) {
     throw new Error("GITHUB_WEBHOOK_SECRET env not set !!");
+}
+if (!marketplaceWebhookSecret) {
+    throw new Error("GITHUB_MARKETPLACE_WEBHOOK_SECRET env not set !!");
 }
 if (!bullBoardUsername?.trim() || !bullBoardPassword?.trim()) {
     throw new Error("BULL_BOARD_USERNAME and BULL_BOARD_PASSWORD must be set and non-empty !!");
@@ -68,6 +75,48 @@ server.post("/webhook", express.raw({ type: 'application/json' }), async (req, r
     } catch (error) {
         console.log("Error [webhook]:", error);
         res.status(401).send('Invalid signature');
+    }
+});
+
+server.post("/webhooks/marketplace", express.raw({ type: 'application/json' }), async (req, res) => {
+    try {
+        const signature = req.headers['x-hub-signature-256'];
+        if (typeof signature !== 'string' || !signature.startsWith('sha256=')) {
+            res.status(401).send('Invalid signature');
+            return;
+        }
+
+        if (!Buffer.isBuffer(req.body)) {
+            res.status(401).send('Invalid signature');
+            return;
+        }
+
+        const expectedSignature = `sha256=${createHmac('sha256', marketplaceWebhookSecret)
+            .update(req.body)
+            .digest('hex')}`;
+
+        const signatureBytes = Buffer.from(signature);
+        const expectedBytes = Buffer.from(expectedSignature);
+        if (
+            signatureBytes.length !== expectedBytes.length ||
+            !timingSafeEqual(signatureBytes, expectedBytes)
+        ) {
+            res.status(401).send('Invalid signature');
+            return;
+        }
+
+        const event = JSON.parse(req.body.toString('utf8'));
+        const encryptedEvent = encryptToken(JSON.stringify(event), 'marketplaceEvent');
+
+        await MarketplaceEvent.create({ encryptedEvent });
+        res.status(200).send('ok');
+    } catch (error) {
+        console.error("Error [marketplace webhook]:", error);
+        if (error instanceof SyntaxError) {
+            res.status(400).send('Invalid payload');
+            return;
+        }
+        res.status(500).send('Unable to store marketplace event');
     }
 });
 

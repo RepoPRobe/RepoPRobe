@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const PREFIX = 'enc:v1:';
-type TokenField = 'accessToken' | 'refreshToken';
+type TokenField = 'accessToken' | 'refreshToken' | 'marketplaceEvent';
 
 export function tokenEncryptionKey(): Buffer {
     const value = process.env.TOKEN_ENCRYPTION_KEY;
